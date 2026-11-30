@@ -20,7 +20,7 @@ import java.net.URL
 
 /**
  * Checks the GitHub repo's latest release. If its tag (e.g. "v1.1") is newer than this
- * build's versionName, offers to download the attached .apk and hands it to the installer.
+ * build's versionName, downloads the attached .apk right away and hands it to the installer.
  */
 class UpdateChecker(private val activity: Activity) {
 
@@ -76,23 +76,26 @@ class UpdateChecker(private val activity: Activity) {
         }
     }
 
+    /** Newer version found: go straight to downloading it; Android's own installer prompt follows. */
     private fun offer(rel: Release) {
-        val msg = "Version ${rel.version} is available (you have ${BuildConfig.VERSION_NAME})."
-        val b = AlertDialog.Builder(activity)
+        if (rel.apkUrl.isNotEmpty()) { download(rel); return }
+        // Release without an APK attached: nothing to install, so just point at the page.
+        AlertDialog.Builder(activity)
             .setTitle("Update available")
-            .setMessage(msg)
+            .setMessage("Version ${rel.version} is available (you have ${BuildConfig.VERSION_NAME}).")
             .setNegativeButton("Later", null)
-        if (rel.apkUrl.isNotEmpty()) b.setPositiveButton("Download & install") { _, _ -> download(rel) }
-        else b.setPositiveButton("Open release page") { _, _ ->
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.pageUrl)))
-        }
-        b.show()
+            .setPositiveButton("Open release page") { _, _ ->
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.pageUrl)))
+            }
+            .show()
     }
 
     private fun download(rel: Release) {
+        // Opening the app again mid-download shouldn't start a second one.
+        if (downloading == rel.version) return
         // Android asks once per app before it may install APKs.
         if (!activity.packageManager.canRequestPackageInstalls()) {
-            toast("Allow Slim Volume to install updates, then tap Download again")
+            toast("Allow Slim Volume to install updates, then check for updates again")
             activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${activity.packageName}")))
             return
@@ -105,13 +108,15 @@ class UpdateChecker(private val activity: Activity) {
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, name))
-        toast("Downloading update…")
+        downloading = rel.version
+        toast("Downloading update ${rel.version}…")
 
         val ctx = activity.applicationContext
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return
                 ctx.unregisterReceiver(this)
+                downloading = null
                 val uri = dm.getUriForDownloadedFile(id)
                 if (uri == null) {
                     Toast.makeText(ctx, "Update download failed", Toast.LENGTH_LONG).show(); return
@@ -129,6 +134,9 @@ class UpdateChecker(private val activity: Activity) {
     private fun toast(s: String) = Toast.makeText(activity, s, Toast.LENGTH_LONG).show()
 
     companion object {
+        /** Version currently being downloaded, if any (survives the activity being recreated). */
+        @Volatile private var downloading: String? = null
+
         /** "1.10" > "1.9", "1.0.1" > "1.0". Non-numeric parts count as 0. */
         fun isNewer(remote: String, local: String): Boolean {
             val r = remote.split('.').map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
