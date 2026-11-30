@@ -21,7 +21,7 @@ android {
         minSdk = 30
         targetSdk = 34
         versionCode = 4
-        versionName = "1.3"
+        versionName = "1.2.1"
         // Where the in-app update check looks for releases.
         buildConfigField("String", "GITHUB_REPO", "\"crowdoeswobs/SlimVolume\"")
     }
