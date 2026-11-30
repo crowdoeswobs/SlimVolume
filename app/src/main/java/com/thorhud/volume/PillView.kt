@@ -3,10 +3,12 @@ package com.thorhud.volume
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
+import android.view.ViewOutlineProvider
 
 /** The bar itself: translucent track, white fill rising from the bottom (or growing from the left). */
 class PillView(context: Context) : View(context) {
@@ -23,10 +25,6 @@ class PillView(context: Context) : View(context) {
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(240, 255, 255, 255)
-    }
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.TRANSPARENT
-        setShadowLayer(8f * dp, 0f, 2f * dp, Color.argb(70, 0, 0, 0))
     }
 
     private val rect = RectF()
@@ -51,7 +49,18 @@ class PillView(context: Context) : View(context) {
         }
 
     init {
-        setLayerType(LAYER_TYPE_SOFTWARE, null) // needed for setShadowLayer
+        // Soft shadow from the system, shaped like the pill itself. (A drawn shadow
+        // got cut off at the view's square bounds and showed faint square corners.)
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                val r = minOf(view.width, view.height) / 2f
+                outline.setRoundRect(0, 0, view.width, view.height, r)
+                outline.alpha = 0.5f
+            }
+        }
+        elevation = 4f * dp
+        outlineAmbientShadowColor = Color.BLACK
+        outlineSpotShadowColor = Color.BLACK
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -60,7 +69,6 @@ class PillView(context: Context) : View(context) {
         val r = minOf(w, h) / 2f
         rect.set(0f, 0f, w, h)
 
-        canvas.drawRoundRect(rect, r, r, shadowPaint)
         canvas.drawRoundRect(rect, r, r, trackPaint)
 
         clip.reset()
